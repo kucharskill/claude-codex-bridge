@@ -1,12 +1,11 @@
 {
-  "name": "claude-codex-bridge",
+  "name": "claude-codex-send",
   "version": "0.1.0",
   "description": "Send a message to an existing Codex or Claude Code desktop conversation on Windows.",
-  "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "bin": {
-    "claude-codex-bridge": "cli.js"
+    "claude-codex-send": "cli.js"
   },
   "files": [
     "cli.js",
@@ -16,6 +15,20 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "check": "node --check cli.js && node --test tests/*.test.js",
+    "check:package": "node scripts/check-package.js"
+  },
+  "author": "Łukasz Kucharski",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "url": "git+https://github.com/kucharskill/claude-codex-bridge.git",
+    "type": "git"
+  },
+  "homepage": "https://github.com/kucharskill/claude-codex-bridge#readme",
+  "bugs": {
+    "url": "https://github.com/kucharskill/claude-codex-bridge/issues"
   }
 }
