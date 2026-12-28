@@ -1,0 +1,21 @@
+{
+  "name": "claude-codex-bridge",
+  "version": "0.1.0",
+  "description": "Send a message to an existing Codex or Claude Code desktop conversation on Windows.",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "bin": {
+    "claude-codex-bridge": "cli.js"
+  },
+  "files": [
+    "cli.js",
+    "src/*.js"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
