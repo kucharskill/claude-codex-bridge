@@ -1,6 +1,6 @@
 {
   "name": "claude-codex-send",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Send a message to an existing Codex or Claude Code desktop conversation on Windows.",
   "license": "MIT",
   "type": "module",
