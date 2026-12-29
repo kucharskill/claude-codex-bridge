@@ -1,0 +1,29 @@
+const routes = [
+  { app: 'codex', prefix: 'codex://threads/', key: 'CODEX_THREAD_ID' },
+  { app: 'claude', prefix: 'claude-code://sessions/', key: 'CLAUDE_CODE_SESSION_ID' }
+];
+const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+
+export function prepareMessage({ to, target, threadId, message }, env) {
+  if (to !== undefined) {
+    if (target !== undefined || threadId !== undefined)
+      throw Error('Use either --to or --target with --threadId.');
+    const route = routes.find(r => to.startsWith(r.prefix));
+    if (!route) throw Error('Unknown --to address. See --help.');
+    target = route.app;
+    threadId = to.slice(route.prefix.length);
+  }
+  if (!routes.some(r => r.app === target)) throw Error('Expected --target codex or claude.');
+  if (!uuid.test(threadId)) throw Error(to ? 'Expected a UUID in --to.' : 'Expected a UUID for --threadId.');
+  if (!message?.trim()) throw Error('Expected a nonempty --message.');
+  threadId = threadId.toLowerCase();
+
+  const senders = routes.filter(r => uuid.test(env[r.key]));
+  if (senders.length === 1) {
+    const { app, prefix, key } = senders[0];
+    const id = env[key].toLowerCase();
+    if (app !== target || id !== threadId)
+      message = `[From: ${prefix}${id}]\n\n${message}`;
+  }
+  return { target, threadId, message };
+}

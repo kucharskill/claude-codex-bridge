@@ -10,6 +10,7 @@ export function packageFiles() {
     "LICENSE",
     "README.md",
     "cli.js",
+    'src/address.js',
     'src/claude.js',
     'src/codex.js',
   ].sort();

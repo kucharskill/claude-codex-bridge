@@ -23,7 +23,7 @@ try {
   ], { ...options, cwd: dir, env: { ...process.env, npm_config_cache: join(dir, 'cache'),
     npm_config_ignore_scripts: 'true', npm_config_audit: 'false', npm_config_fund: 'false',
     LOCALAPPDATA: dir, HOME: dir, USERPROFILE: dir, XDG_DATA_HOME: dir } });
-  assert.match(npx('--help'), /Usage: claude-codex-send send --target codex\|claude --threadId UUID/);
+  assert.match(npx('--help'), /Usage: claude-codex-send --to codex:\/\/threads\/UUID/);
   assert.equal(npx('--version').trim(), pkg.version);
   assert.throws(() => npx('send', '--target', 'codex', '--threadId', 'invalid', '--message', 'test'),
     error => error.status === 1 && String(error.stderr).includes('Expected a UUID'));
