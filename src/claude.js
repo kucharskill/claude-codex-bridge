@@ -4,10 +4,7 @@ import { join } from 'node:path';
 import { readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { wakeClaude } from './wake.js';
-
-function offline(message) {
-  return Object.assign(Error(message), { wakeable: true });
-}
+import { deliver, offline, uncertain } from './delivery.js';
 
 function json(file) {
   const stat = lstatSync(file);
@@ -32,6 +29,8 @@ export function endpoint(id, dir) {
   if (!matches.length) throw offline('No running Claude Desktop Code session for this UUID.');
   if (matches.length > 1) throw Error('Multiple running Claude sessions for this UUID.');
   const s = matches[0];
+  // A spare can accept a pipe write before it is attached to the conversation.
+  if (s.spare === true) throw offline('Claude process is still a spare. Open the chat and check its session.');
   if (!s.messagingSocketPath) throw offline('Claude inbox is missing.');
   const path = s.messagingSocketPath.toLowerCase?.();
   if (s.peerProtocol !== 1 || !/^\\\\\.\\pipe\\(?:local\\)?cc-msg-[a-f0-9]+$/.test(path))
@@ -52,17 +51,11 @@ export function endpoint(id, dir) {
 export async function sendClaude(id, message, connect = createConnection, wake = wakeClaude) {
   const dir = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'sessions');
   const probe = () => endpoint(id, dir);
-  try {
-    try { return await writeClaude(id, message, connect, probe, probe()); }
-    catch (error) {
-      if (!error.wakeable) throw error;
-    }
-    const ready = await wake(id, probe);
-    return await writeClaude(id, message, connect, probe, ready);
-  } catch (error) {
-    if (error.uncertain) throw error;
-    throw Error('Claude channel: message not sent. ' + error.message);
-  }
+  return deliver({
+    name: 'Claude',
+    send: (ready = probe()) => writeClaude(id, message, connect, probe, ready),
+    wake: () => wake(id, probe)
+  });
 }
 
 function writeClaude(id, message, connect, probe, first) {
@@ -80,8 +73,7 @@ function writeClaude(id, message, connect, probe, first) {
       if (finished) return;
       finished = true;
       socket.destroy();
-      if (submitted) return reject(Object.assign(
-        Error('Claude delivery uncertain. Check the conversation before retrying.'), { uncertain: true }));
+      if (submitted) return reject(uncertain('Claude inbox disconnected during the write.'));
       if (error?.code === 'EACCES' || error?.code === 'EPERM')
         return reject(Error('Claude inbox access denied.'));
       if (error instanceof Error && !error.wakeable && !error.code)
@@ -104,7 +96,7 @@ function writeClaude(id, message, connect, probe, first) {
           socket.removeListener('close', fail);
           socket.setTimeout(1500, () => socket.destroy());
           socket.resume();
-          resolve('written');
+          resolve({ status: 'written' });
         });
       } catch (error) { fail(error); }
     });

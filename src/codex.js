@@ -5,6 +5,7 @@ import { join, isAbsolute, delimiter, dirname, basename, normalize } from 'node:
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { wakeCodex } from './wake.js';
+import { deliver, offline, uncertain } from './delivery.js';
 
 const run = promisify(execFile);
 const env = process.env;
@@ -60,13 +61,14 @@ function sources() {
   ];
 }
 
-async function supportsQueue(file) {
+async function queueCapabilities(file) {
   if (!(await stat(file)).isFile()) return false;
   const { stdout } = await run(file, ['queue', '--help'], options);
-  return stdout.includes('--thread') && stdout.includes('--message');
+  if (!stdout.includes('--thread') || !stdout.includes('--message')) return false;
+  return { resume: /(?:^|\s)--resume(?:\s|$)/m.test(stdout) };
 }
 
-export async function discover(groups = sources(), probe = supportsQueue) {
+export async function discover(groups = sources(), probe = queueCapabilities) {
   const seen = new Set();
   for (const group of groups) {
     let files;
@@ -82,41 +84,57 @@ export async function discover(groups = sources(), probe = supportsQueue) {
   throw Error('No compatible codex.exe found. Check that Codex supports queue --help.');
 }
 
-function rejected(reason) {
-  return Error('Codex channel: message not sent. ' + reason);
+async function findCli() {
+  let capabilities;
+  const exe = await discover(undefined, async file => {
+    capabilities = await queueCapabilities(file);
+    return capabilities;
+  });
+  await remember(exe).catch(() => {});
+  return { exe, ...capabilities };
 }
 
-export async function sendCodex(id, message, find = discover, execute = run, wake = wakeCodex) {
-  let exe;
-  try { exe = await find(); }
-  catch { throw rejected('No compatible codex.exe with queue support found.'); }
-  if (find === discover) await remember(exe).catch(() => {});
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await execute(exe, ['queue', '--thread', id, '--message=' + message], {
-        ...options, timeout: 30000, env: { ...env, PATH: dirname(exe) + delimiter + (env.PATH || '') }
-      });
-      return 'queued';
-    } catch (error) {
-      if (error.code === 'ENOENT') throw rejected('Codex executable not found.');
-      if (['EACCES', 'EPERM'].includes(error.code)) throw rejected('Cannot start Codex. Access denied.');
-      if (error.code === 'E2BIG') throw rejected('Message exceeds the command line limit.');
-      const uncertain = ' Delivery uncertain. Check the conversation before retrying.';
-      if (error.killed || error.signal || error.code === 'ETIMEDOUT')
-        throw Error('Codex queue timed out or was interrupted.' + uncertain);
-      const reason = String(error.stderr || '').trim();
-      if (reason.includes('thread not found: ' + id)) throw rejected('Thread not found.');
-      if (reason.includes('session ' + id + ' is archived')) throw rejected('Thread is archived.');
-      if (reason.includes('does not support thread/queue/add')) throw rejected('Server does not support queueing.');
-      if (reason.includes('direct app-server input is not allowed'))
-        throw rejected('Direct input to this agent is not allowed.');
-      // The server checks service availability before enqueue_item. Other errors
-      // may occur after enqueueing, so never replay an ambiguous submission.
-      if (!reason.endsWith('user message queue is unavailable'))
-        throw Error('Codex queue failed.' + uncertain);
-      if (attempt) throw rejected('Message queue still unavailable after opening the chat.');
-      try { await wake(id); }
-      catch (err) { throw rejected('Queue unavailable. ' + err.message); }
+export async function sendCodex(id, message, find = findCli, execute = run, wake = wakeCodex) {
+  let cli;
+  return deliver({
+    name: 'Codex',
+    wake: () => wake(id),
+    async send() {
+      if (!cli) {
+        try { cli = await find(); }
+        catch { throw Error('No compatible codex.exe with queue support found.'); }
+      }
+      return queue(cli.exe, id, message, execute, cli.resume);
     }
+  });
+}
+
+async function queue(exe, id, message, execute, resume) {
+  const args = ['queue', '--thread', id, '--message=' + message];
+  if (resume) args.push('--resume');
+  try {
+    const result = await execute(exe, args, {
+      ...options, timeout: 30000, env: { ...env, PATH: dirname(exe) + delimiter + (env.PATH || '') }
+    });
+    // Queueing succeeds even when the subsequent resume fails. Never enqueue again.
+    if (!resume || /could not resume thread/i.test(result?.stderr || '')) {
+      return { status: 'queued', resume: resume ? 'failed' : 'unsupported', needsWake: true };
+    }
+    return { status: 'queued' };
+  } catch (error) {
+    if (error.code === 'ENOENT') throw Error('Codex executable not found.');
+    if (['EACCES', 'EPERM'].includes(error.code)) throw Error('Cannot start Codex. Access denied.');
+    if (error.code === 'E2BIG') throw Error('Message exceeds the command line limit.');
+    if (error.killed || error.signal || error.code === 'ETIMEDOUT')
+      throw uncertain('Codex queue timed out or was interrupted.');
+    const reason = String(error.stderr || '').trim();
+    if (reason.includes('thread not found: ' + id)) throw Error('Thread not found.');
+    if (reason.includes('session ' + id + ' is archived')) throw Error('Thread is archived.');
+    if (reason.includes('does not support thread/queue/add')) throw Error('Server does not support queueing.');
+    if (reason.includes('direct app-server input is not allowed'))
+      throw Error('Direct input to this agent is not allowed.');
+    if (reason.endsWith('user message queue is unavailable'))
+      throw offline('Message queue still unavailable after opening the chat.');
+    throw uncertain('Codex queue failed.');
   }
 }

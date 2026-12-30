@@ -30,9 +30,9 @@ function fixture(t) {
   const save = (file, value) => writeFileSync(file, JSON.stringify(value));
   const record = (sessionId, extra = {}) => save(join(desktop, sessionId + '.json'),
     { sessionId, cliSessionId: id, ...extra });
-  const start = () => {
+  const start = (spare = false) => {
     save(join(dir, '123.json'), { sessionId: id, pid: 123, entrypoint: 'claude-desktop',
-      peerProtocol: 1, procStart: 789, pidDomain: 'win', messagingSocketPath: path });
+      peerProtocol: 1, procStart: 789, pidDomain: 'win', messagingSocketPath: path, spare });
     const hash = createHash('sha256').update(path.toLowerCase()).digest('hex');
     save(join(dir, '123.' + hash + '.key'), { peerToken: 'a'.repeat(32), procStart: 789, pidDomain: 'win' });
   };
@@ -82,7 +82,7 @@ test('sleeping Claude opens once, polls without sending, then writes once', asyn
     link, open: async uri => { opens++; assert.equal(uri, link()); },
     wait: async () => { if (++polls === 3) start(); }
   });
-  assert.equal(await sendClaude(id, 'test', () => { writes++; return socket(); }, wake), 'written');
+  assert.deepEqual(await sendClaude(id, 'test', () => { writes++; return socket(); }, wake), {status:'written'});
   assert.deepEqual([opens, polls, writes], [1, 3, 1]);
 });
 
@@ -107,7 +107,42 @@ test('Claude retries a failed connection once and never repeats a possible write
   assert.equal(opens, 1);
 });
 
-const find = () => resolve('codex.exe');
+test('a spare Claude session is never written to while waiting for attachment', async t => {
+  const { start } = fixture(t);
+  start(true);
+  let time = 0;
+  const wake = (id, probe) => wakeClaude(id, probe, {
+    link: () => 'stub', open: async () => {},
+    now: () => time, wait: async ms => { time += ms; }
+  });
+  await assert.rejects(sendClaude(id, 'test', assert.fail, wake), /not sent.*spare/);
+  assert.equal(time, 5000);
+});
+
+const find = () => ({ exe: resolve('codex.exe'), resume: true });
+
+test('Codex opens a queued chat without submitting again, even if opening fails', async () => {
+  for (const resume of [true, false]) {
+    for (const fails of [true, false]) {
+      let sends = 0, opens = 0;
+      const result = await sendCodex(id, 'test', () => ({ ...find(), resume }), async (_, args) => {
+        sends++;
+        assert.equal(args.includes('--resume'), resume);
+        return { stderr: resume ? 'Warning: message was queued, but could not resume thread ' + id : '' };
+      }, async () => { opens++; if (fails) throw Error('link unavailable'); });
+      assert.deepEqual([sends, opens], [1, 1]);
+      assert.equal(result.status, 'queued');
+      assert.equal(result.resume, resume ? 'failed' : 'unsupported');
+      assert.equal(result.wake, fails ? 'failed' : 'requested');
+      if (fails) assert.match(result.warning, /Do not resend/);
+    }
+  }
+});
+
+test('a successful native resume does not open a window', async () => {
+  const result = await sendCodex(id, 'test', find, async () => ({ stderr: '' }), assert.fail);
+  assert.deepEqual(result, { status: 'queued' });
+});
 const unavailable = () => { throw Object.assign(Error(), { stderr: 'Error: user message queue is unavailable\n' }); };
 test('only a definite offline queue triggers one Codex retry', async () => {
   for (const success of [true, false]) {
@@ -115,7 +150,7 @@ test('only a definite offline queue triggers one Codex retry', async () => {
     const result = sendCodex(id, 'test', find, () => {
       if (++tries === 1 || !success) unavailable();
     }, () => { opens++; });
-    if (success) assert.equal(await result, 'queued');
+    if (success) assert.deepEqual(await result, {status:'queued'});
     else await assert.rejects(result, /still unavailable/);
     assert.deepEqual([opens, tries], [1, 2]);
   }

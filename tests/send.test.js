@@ -52,13 +52,13 @@ test('Codex uses a single literal argument and never retries a submission', asyn
   const msg = '-hello "世界" & %PATH%\n$HOME';
   let calls = 0;
   let received;
-  await assert.rejects(sendCodex(id,msg,async () => resolve('codex.exe'),async (_,args) => {
+  await assert.rejects(sendCodex(id,msg,async () => ({ exe: resolve('codex.exe'), resume: true }),async (_,args) => {
     calls++;
     received = args;
     throw Error('timeout');
   }),/before retrying/);
   assert.equal(calls,1);
-  assert.deepEqual(received,['queue','--thread',id,'--message='+msg]);
+  assert.deepEqual(received,['queue','--thread',id,'--message='+msg,'--resume']);
 });
 
 test('Claude checks the exact session, key and authenticated frame', {skip: process.platform !== 'win32'}, async t => {
@@ -94,7 +94,7 @@ test('Claude checks the exact session, key and authenticated frame', {skip: proc
   const [socket] = await incoming;
   let raw = '';
   for await (const chunk of socket) raw += chunk.toString();
-  assert.equal(await status,'written');
+  assert.deepEqual(await status,{status:'written'});
   const lines = raw.trim().split('\n').map(line=>JSON.parse(line));
   assert.equal(lines.length,2);
   assert.deepEqual(lines[0],{type:'auth',token});

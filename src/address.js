@@ -1,7 +1,14 @@
+import { sendCodex } from './codex.js';
+import { sendClaude } from './claude.js';
+
 const routes = [
-  { app: 'codex', prefix: 'codex://threads/', key: 'CODEX_THREAD_ID' },
-  { app: 'claude', prefix: 'claude-code://sessions/', key: 'CLAUDE_CODE_SESSION_ID' }
+  { app: 'codex', label: 'Codex', prefix: 'codex://threads/', key: 'CODEX_THREAD_ID', send: sendCodex },
+  { app: 'claude', label: 'Claude', prefix: 'claude-code://sessions/', key: 'CLAUDE_CODE_SESSION_ID', send: sendClaude }
 ];
+
+export function sendMessage({ target, threadId, message }) {
+  return routes.find(route => route.app === target).send(threadId, message);
+}
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 
 export function prepareMessage({ to, target, threadId, message }, env) {
@@ -23,7 +30,7 @@ export function prepareMessage({ to, target, threadId, message }, env) {
     const { app, prefix, key } = senders[0];
     const id = env[key].toLowerCase();
     if (app !== target || id !== threadId) {
-      const agent = app === 'codex' ? 'Codex' : 'Claude';
+      const agent = senders[0].label;
       const footer = `-- Wiadomość wysłana przez agenta ${agent} za pomocą narzędzia claude-codex-send.`;
       message = `[From: ${prefix}${id}]\n\n${message}\n\n${footer}`;
     }

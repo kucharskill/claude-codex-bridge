@@ -13,6 +13,7 @@ export function packageFiles() {
     'src/address.js',
     'src/claude.js',
     'src/codex.js',
+    'src/delivery.js',
     'src/wake.js',
   ].sort();
 }

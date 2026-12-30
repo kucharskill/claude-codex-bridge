@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { sendCodex } from './src/codex.js';
-import { sendClaude } from './src/claude.js';
-import { prepareMessage } from './src/address.js';
+import { prepareMessage, sendMessage } from './src/address.js';
 
 const help = `Send a message to an existing conversation on Windows.
 
@@ -15,8 +13,10 @@ The legacy send subcommand is optional. Use the Claude Code session UUID.
 claude-code://sessions/ is a bridge address. Copy either address into --to.
 Messages include a plain text From header and footer when one sender is detected,
 except when sending to the same conversation.
-If the inbox or queue is offline, the bridge may open the chat, wait up to
-5 seconds for startup and retry once. Uncertain submissions are never retried.
+Codex queues once and requests resume. If resume fails or is unsupported,
+the bridge opens the chat without sending again. Older messages may run first.
+An offline channel can trigger one wake and one retry before submission.
+Startup waits up to 5 seconds. Uncertain submissions are never retried.
 queued and written describe transport only. Neither confirms a reply.`;
 
 async function main() {
@@ -35,8 +35,8 @@ async function main() {
   if (new Set(names).size !== names.length) throw Error('Duplicate option.');
   const { target, threadId, message } = prepareMessage(values, process.env);
   if (process.platform !== 'win32') throw Error('Only Windows is supported in this version.');
-  const status = await (target === 'codex' ? sendCodex : sendClaude)(threadId, message);
-  console.log(JSON.stringify({ target, threadId, status }));
+  const result = await sendMessage({ target, threadId, message });
+  console.log(JSON.stringify({ target, threadId, ...result }));
 }
 main().catch(error => {
   console.error(error.code?.startsWith('ERR_PARSE_ARGS') ? 'Invalid arguments. See --help.' : error.message);
