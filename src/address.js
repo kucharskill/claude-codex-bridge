@@ -22,8 +22,11 @@ export function prepareMessage({ to, target, threadId, message }, env) {
   if (senders.length === 1) {
     const { app, prefix, key } = senders[0];
     const id = env[key].toLowerCase();
-    if (app !== target || id !== threadId)
-      message = `[From: ${prefix}${id}]\n\n${message}`;
+    if (app !== target || id !== threadId) {
+      const agent = app === 'codex' ? 'Codex' : 'Claude';
+      const footer = `-- Wiadomość wysłana przez agenta ${agent} za pomocą narzędzia claude-codex-send.`;
+      message = `[From: ${prefix}${id}]\n\n${message}\n\n${footer}`;
+    }
   }
   return { target, threadId, message };
 }

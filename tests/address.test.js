@@ -8,11 +8,14 @@ const codex = `codex://threads/${a}`;
 const claude = `claude-code://sessions/${b}`;
 const message = 'Cześć!\nCo sądzisz o "tym"?';
 
-test('plain text reply addresses work in both directions', () => {
+const fromCodex = `[From: ${codex}]\n\n${message}\n\n-- Wiadomość wysłana przez agenta Codex za pomocą narzędzia claude-codex-send.`;
+const fromClaude = `[From: ${claude}]\n\n${message}\n\n-- Wiadomość wysłana przez agenta Claude za pomocą narzędzia claude-codex-send.`;
+
+test('plain text addresses and footers identify the sender in both directions', () => {
   const first = prepareMessage({ to: claude, message }, { CODEX_THREAD_ID: a });
-  assert.deepEqual(first, { target: 'claude', threadId: b, message: `[From: ${codex}]\n\n${message}` });
+  assert.deepEqual(first, { target: 'claude', threadId: b, message: fromCodex });
   const reply = prepareMessage({ to: codex, message }, { CLAUDE_CODE_SESSION_ID: b });
-  assert.deepEqual(reply, { target: 'codex', threadId: a, message: `[From: ${claude}]\n\n${message}` });
+  assert.deepEqual(reply, { target: 'codex', threadId: a, message: fromClaude });
 });
 
 test('skip missing, invalid, ambiguous and self addresses', () => {
@@ -25,7 +28,7 @@ test('skip missing, invalid, ambiguous and self addresses', () => {
 test('legacy flags still sign messages to another conversation', () => {
   for (const target of ['codex', 'claude'])
     assert.equal(prepareMessage({ target, threadId: b, message }, { CODEX_THREAD_ID: a }).message,
-      `[From: ${codex}]\n\n${message}`);
+      fromCodex);
 });
 
 test('reject mixed destinations, malformed addresses and blank messages before delivery', () => {
