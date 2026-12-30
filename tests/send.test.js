@@ -84,7 +84,7 @@ test('Claude checks the exact session, key and authenticated frame', {skip: proc
   save(keyFile,{peerToken:token,procStart:124,pidDomain:'win'});
   assert.throws(() => endpoint(id,dir),/identity/);
   save(keyFile,{peerToken:token,procStart:123,pidDomain:'win'});
-  assert.throws(() => endpoint(randomUUID(),dir),/exactly one/);
+  assert.throws(() => endpoint(randomUUID(),dir),/No running/);
   const server = createServer();
   t.after(() => server.close());
   server.listen(path);
@@ -101,5 +101,5 @@ test('Claude checks the exact session, key and authenticated frame', {skip: proc
   assert.equal(lines[1].session_id,id);
   assert.ok(lines[1].message.content.includes('Test\nŁódź'));
   save('123.json',{...s,pid:123});
-  assert.throws(()=>endpoint(id,dir),/exactly one/);
+  assert.throws(()=>endpoint(id,dir),/Multiple running/);
 });

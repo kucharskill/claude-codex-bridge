@@ -15,6 +15,8 @@ The legacy send subcommand is optional. Use the Claude Code session UUID.
 claude-code://sessions/ is a bridge address. Copy either address into --to.
 Messages include a plain text From header and footer when one sender is detected,
 except when sending to the same conversation.
+If the inbox or queue is offline, the bridge may open the chat, wait up to
+5 seconds for startup and retry once. Uncertain submissions are never retried.
 queued and written describe transport only. Neither confirms a reply.`;
 
 async function main() {

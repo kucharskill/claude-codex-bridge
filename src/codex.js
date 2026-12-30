@@ -4,6 +4,7 @@ import { readFile, readdir, mkdir, writeFile, rename, rm, stat } from 'node:fs/p
 import { join, isAbsolute, delimiter, dirname, basename, normalize } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { wakeCodex } from './wake.js';
 
 const run = promisify(execFile);
 const env = process.env;
@@ -81,16 +82,41 @@ export async function discover(groups = sources(), probe = supportsQueue) {
   throw Error('No compatible codex.exe found. Check that Codex supports queue --help.');
 }
 
-export async function sendCodex(id, message, find = discover, execute = run) {
-  const exe = await find();
+function rejected(reason) {
+  return Error('Codex channel: message not sent. ' + reason);
+}
+
+export async function sendCodex(id, message, find = discover, execute = run, wake = wakeCodex) {
+  let exe;
+  try { exe = await find(); }
+  catch { throw rejected('No compatible codex.exe with queue support found.'); }
   if (find === discover) await remember(exe).catch(() => {});
-  // Never retry a real submission, even when the process times out.
-  try {
-    await execute(exe, ['queue', '--thread', id, '--message=' + message], {
-      ...options, timeout: 30000, env: { ...env, PATH: dirname(exe) + delimiter + (env.PATH || '') }
-    });
-  } catch {
-    throw Error('Codex queue failed or timed out. Check the conversation before retrying.');
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await execute(exe, ['queue', '--thread', id, '--message=' + message], {
+        ...options, timeout: 30000, env: { ...env, PATH: dirname(exe) + delimiter + (env.PATH || '') }
+      });
+      return 'queued';
+    } catch (error) {
+      if (error.code === 'ENOENT') throw rejected('Codex executable not found.');
+      if (['EACCES', 'EPERM'].includes(error.code)) throw rejected('Cannot start Codex. Access denied.');
+      if (error.code === 'E2BIG') throw rejected('Message exceeds the command line limit.');
+      const uncertain = ' Delivery uncertain. Check the conversation before retrying.';
+      if (error.killed || error.signal || error.code === 'ETIMEDOUT')
+        throw Error('Codex queue timed out or was interrupted.' + uncertain);
+      const reason = String(error.stderr || '').trim();
+      if (reason.includes('thread not found: ' + id)) throw rejected('Thread not found.');
+      if (reason.includes('session ' + id + ' is archived')) throw rejected('Thread is archived.');
+      if (reason.includes('does not support thread/queue/add')) throw rejected('Server does not support queueing.');
+      if (reason.includes('direct app-server input is not allowed'))
+        throw rejected('Direct input to this agent is not allowed.');
+      // The server checks service availability before enqueue_item. Other errors
+      // may occur after enqueueing, so never replay an ambiguous submission.
+      if (!reason.endsWith('user message queue is unavailable'))
+        throw Error('Codex queue failed.' + uncertain);
+      if (attempt) throw rejected('Message queue still unavailable after opening the chat.');
+      try { await wake(id); }
+      catch (err) { throw rejected('Queue unavailable. ' + err.message); }
+    }
   }
-  return 'queued';
 }
