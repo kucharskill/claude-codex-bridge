@@ -14,6 +14,7 @@ export function packageFiles() {
     'src/claude.js',
     'src/codex.js',
     'src/delivery.js',
+    'src/status.js',
     'src/wake.js',
   ].sort();
 }

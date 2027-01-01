@@ -22,9 +22,16 @@ try {
     '--package=./' + pack.filename, '--', pkg.name, ...args,
   ], { ...options, cwd: dir, env: { ...process.env, npm_config_cache: join(dir, 'cache'),
     npm_config_ignore_scripts: 'true', npm_config_audit: 'false', npm_config_fund: 'false',
-    LOCALAPPDATA: dir, HOME: dir, USERPROFILE: dir, XDG_DATA_HOME: dir } });
+    LOCALAPPDATA: dir, HOME: dir, USERPROFILE: dir, XDG_DATA_HOME: dir, CODEX_HOME: dir } });
   assert.match(npx('--help'), /Usage: claude-codex-send --to codex:\/\/threads\/UUID/);
   assert.equal(npx('--version').trim(), pkg.version);
+  const threadId = '12345678-1234-4321-8765-123456789abc';
+  const day = join(dir, 'sessions', '2026', '01', '01');
+  mkdirSync(day, { recursive: true });
+  writeFileSync(join(day, 'rollout-2026-01-01T00-00-00-' + threadId + '.jsonl'),
+    JSON.stringify({ type: 'event_msg', payload: { type: 'task_complete' } }));
+  assert.deepEqual(JSON.parse(npx('status', '--to', 'codex://threads/' + threadId)),
+    { target: 'codex', threadId, status: 'idle', estimated: true });
   assert.throws(() => npx('send', '--target', 'codex', '--threadId', 'invalid', '--message', 'test'),
     error => error.status === 1 && String(error.stderr).includes('Expected a UUID'));
   writeFileSync(join(tmp, pack.filename), archive);

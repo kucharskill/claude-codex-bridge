@@ -12,7 +12,7 @@ function json(file) {
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
-export function endpoint(id, dir) {
+export function desktopSessions(id, dir) {
   let names;
   try { names = readdirSync(dir); } catch (error) {
     if (error.code === 'ENOENT') throw offline('Claude session registry is missing.');
@@ -26,6 +26,11 @@ export function endpoint(id, dir) {
     if (s.sessionId === id && s.entrypoint === 'claude-desktop' && name === s.pid + '.json')
       matches.push(s);
   }
+  return matches;
+}
+
+export function endpoint(id, dir) {
+  const matches = desktopSessions(id, dir);
   if (!matches.length) throw offline('No running Claude Desktop Code session for this UUID.');
   if (matches.length > 1) throw Error('Multiple running Claude sessions for this UUID.');
   const s = matches[0];

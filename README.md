@@ -12,6 +12,19 @@ If Codex accepts the message, the command prints one JSON line.
 {"target":"codex","threadId":"<UUID>","status":"queued"}
 ```
 
+## Check activity without waking a chat
+
+```powershell
+npx -y --prefer-online claude-codex-send@latest status --to "codex://threads/<UUID>"
+npx -y --prefer-online claude-codex-send@latest status --to "claude-code://sessions/<UUID>"
+```
+
+The command returns one JSON line with the target, thread ID, status and an `estimated` flag. It never sends a message or opens the chat.
+
+- Codex estimates activity from the latest local turn. `busy` means a turn appears to be running. `waiting` indicates an outstanding request for user input. `idle` means the previous turn ended or was canceled. An unloaded chat can also appear idle.
+- Claude reports `busy`, `waiting` or `idle` from its running Desktop session. A known chat without a registered process appears as `sleeping`.
+- `unknown` includes a reason. Examples include missing or compressed history, an unfinished Codex turn with no activity for ten minutes, or a spare Claude process. A status check cannot confirm delivery.
+
 ## Send to Claude
 
 Use the local Claude Code session UUID from the Code tab. The Desktop identifier starting with `local_` will not work.
